@@ -28,7 +28,7 @@ if not DLL.is_file():
     )
     raise SystemExit(1)
 
-# idliveface/OpenVINO can AV on a cold LoadLibrary; keep OpenMP modest and cache local.
+# A cold library load can crash. Keep OpenMP to one thread and cache kernels locally.
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OV_CACHE_DIR", str(Path(os.environ.get("TEMP", ROOT)) / "faceplugin-ov-cache"))
 os.environ["PATH"] = str(LIB) + os.pathsep + os.environ.get("PATH", "")
