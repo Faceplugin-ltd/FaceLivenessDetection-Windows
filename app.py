@@ -138,9 +138,7 @@ def activate():
     )
 
 
-@app.post("/api/liveness")
-@app.post("/api/check_liveness")
-def liveness():
+def _image_call(call):
     blocked = require_liveness()
     if blocked is not None:
         return blocked
@@ -149,9 +147,29 @@ def liveness():
     if not image:
         return envelope(False, -19, "Image not suitable", None)
     try:
-        return sdk_json(sdk.liveness(image))
+        return sdk_json(call(image))
+    except RuntimeError as ex:
+        return envelope(False, -19, str(ex), None)
     except ValueError as ex:
         return envelope(False, -19, str(ex) or "Image not suitable", None)
+
+
+@app.post("/api/liveness")
+@app.post("/api/check_liveness")
+def liveness():
+    return _image_call(sdk.liveness)
+
+
+@app.post("/api/deepfake")
+@app.post("/api/check_deepfake")
+def deepfake():
+    return _image_call(sdk.deepfake)
+
+
+@app.post("/api/liveness_deepfake")
+@app.post("/api/check_liveness_deepfake")
+def liveness_deepfake():
+    return _image_call(sdk.liveness_deepfake)
 
 
 @app.errorhandler(HTTPException)

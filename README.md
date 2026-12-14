@@ -15,10 +15,10 @@ Jump: [Quick start](#quick-start) · [Get the runtime](#get-the-runtime) · [Sta
 
 - [ ] Clone [FaceLivenessDetection-Windows](https://github.com/Faceplugin-ltd/FaceLivenessDetection-Windows)
 - [ ] Download `runtime.zip` from [Releases](https://github.com/Faceplugin-ltd/FaceLivenessDetection-Windows/releases/tag/latest) and extract it into `lib\cpu\` — [Get the runtime](#get-the-runtime)
-- [ ] `pip install -r requirements.txt` then `run.bat` — API on **8093**
+- [ ] `pip install -r requirements.txt` then `python app.py` — API on **8093**
 - [ ] Copy the machine code (`FPMC1.…`) from the terminal, or `GET /api/machinecode`
 - [ ] [Contact us](#contact) for a license key → paste it at the prompt, or `POST /api/activate`
-- [ ] Try it with Postman, curl, or the Gradio demo on **9093** (`run_demo.bat`)
+- [ ] Try it with Postman, curl, or the Gradio demo on **9093** (`python demo.py`)
 
 No Docker on Windows. For Docker, use [FaceLivenessDetection-Docker](https://github.com/Faceplugin-ltd/FaceLivenessDetection-Docker).
 
@@ -39,14 +39,16 @@ All processing stays on your machine. **No** biometric data is sent to FacePlugi
 | Feature | API |
 | ------- | --- |
 | **Passive face liveness** — score one RGB image for presentation attacks | `POST /api/liveness` · `sdk.liveness` |
-| Printed photo, screen replay, 3D mask and deepfake detection | same call |
+| Printed photo, screen replay, 3D mask | same call |
+| **Deepfake** — whole-frame score; a face is not required. Fake when `fake_score` is strictly above 0.5 | `POST /api/deepfake` · `sdk.deepfake` |
+| **Liveness and deepfake** — liveness first, then deepfake. Outer `pass` is true only when liveness passes and `fake` is false. No face returns code 2 `NO_FACE` and does not score deepfake | `POST /api/liveness_deepfake` · `sdk.liveness_deepfake` |
 | Score, Real/Spoof verdict, pass flag | `data.score` · `data.result` · `data.pass` |
 | Health / machine code / activate / license | `GET /api/health` · `GET /api/machinecode` · `POST /api/activate` · `GET /api/licenseStatus` |
 | Which runtime is loaded | `GET /api/backend` |
 
 Score **≥ 0.5** → `result: "Real"`, `pass: true`. Score **< 0.5** → `result: "Spoof"`, `pass: false`.
 
-`POST /api/check_liveness` is an alias of `/api/liveness`. Routes are `/api/*`; there is no version segment, and every `/api/*` path answers `OPTIONS` for browser preflight.
+`POST /api/check_liveness` is an alias of `/api/liveness`. `POST /api/check_deepfake` and `POST /api/check_liveness_deepfake` alias the deepfake routes. Routes are `/api/*`; there is no version segment, and every `/api/*` path answers `OPTIONS` for browser preflight.
 
 The call takes one image and nothing else — there is **no model or algorithm to choose**. The runtime fuses every RGB estimator it holds into the single score you get back, and `pass` is `score >= 0.5`, fixed in native code and not settable over HTTP.
 
@@ -136,25 +138,31 @@ cd FaceLivenessDetection-Windows
 3. Extract it and put every file **directly** into `.\lib\cpu\` — not inside a nested subfolder.
 
 ```text
-FaceLivenessDetection-Windows/
-└── lib/
-    └── cpu/
+Face-LivenessDetection-Windows/
+└── lib/cpu/
         ├── FaceLivenessSDK.dll
-        ├── facerec.dll
-        ├── fal.fpk
         ├── onnxruntime.dll
-        └── ... (OpenCV and VC++ runtime DLLs from the archive)
+        ├── onnxruntime_providers_shared.dll
+        └── fpmodels/
+                ├── det.fpx
+                ├── lmk.fpx
+                ├── live.fpx
+                └── deepfake.fpx
 ```
+
+`det.fpx`, `lmk.fpx`, and `live.fpx` load at init. `deepfake.fpx` loads on the first deepfake call and is not in the repository today. `attr.fpx`, `recog.fpx`, and `FaceRecognitionSDK` belong to recognition, not this SDK.
 
 Wrong layout: `lib\cpu\SomeFolder\FaceLivenessSDK.dll` (a nested folder breaks local runs).
 
 ```bat
 dir lib\cpu\FaceLivenessSDK.dll
-dir lib\cpu\facerec.dll
-dir lib\cpu\fal.fpk
+dir lib\cpu\fpmodels\det.fpx
+dir lib\cpu\fpmodels\lmk.fpx
+dir lib\cpu\fpmodels\live.fpx
+dir lib\cpu\fpmodels\deepfake.fpx
 ```
 
-The VC++ runtime DLLs ship **inside** `lib\cpu\`, so you do not need to install `vcredist`. `run.bat` puts `lib\cpu` on `PATH`.
+The VC++ runtime DLLs ship **inside** `lib\cpu\`, so you do not need to install `vcredist`. `python app.py` puts `lib\cpu` on `PATH`.
 
 ## Start the API
 
@@ -162,7 +170,7 @@ You can start **without** a license — the server prints your machine code on s
 
 ```bat
 pip install -r requirements.txt
-run.bat
+python app.py
 ```
 
 API: **http://127.0.0.1:8093**
@@ -170,7 +178,7 @@ API: **http://127.0.0.1:8093**
 The API starts even if activation fails. Copy the **machine code** (`FPMC1.…`) from the log and send it to FacePlugin. When prompted, paste your license key, or skip and activate later.
 
 <p align="center">
- <img src="https://raw.githubusercontent.com/Faceplugin-ltd/faceplugin-assets/main/screenshots/face-liveness/windows/api-start.png" alt="run.bat: copy machine code (FPMC1), paste license key, SDK ready on port 8093" width="900"/>
+ <img src="https://raw.githubusercontent.com/Faceplugin-ltd/faceplugin-assets/main/screenshots/face-liveness/windows/api-start.png" alt="python app.py: copy machine code (FPMC1), paste license key, SDK ready on port 8093" width="900"/>
 </p>
 
 ## SDK License
@@ -187,13 +195,13 @@ The repository already contains a `license.txt` — you do not create it. Unless
 4. **Activate** with the license key:
 
 ```bat
-:: After run.bat, paste the license key at the terminal prompt. You can try 3 times.
+:: After python app.py, paste the license key at the terminal prompt. You can try 3 times.
 
 :: Or overwrite .\license.txt — the repo already ships one, and your key replaces it — then:
 
 curl -s -X POST http://127.0.0.1:8093/api/activate -H "Content-Type: text/plain" --data-binary @license.txt
 
-:: Or stop the process (Ctrl+C), save license.txt, and run run.bat again
+:: Or stop the process (Ctrl+C), save license.txt, and run python app.py again
 ```
 
 Use the machine code from the PC where you will deploy. **Windows machine codes are unique to each PC.**
@@ -231,6 +239,32 @@ The native JSON is passed through verbatim:
 { "success": true, "code": 0, "message": "OK", "data": { "score": 0.72, "result": "Real", "pass": true } }
 ```
 
+### Deepfake
+
+```bash
+curl -s -X POST http://127.0.0.1:8093/api/deepfake \
+  -H "Content-Type: application/json" \
+  -d '{"image":"<base64-jpeg>"}'
+```
+
+Whole frame, letterboxed to 768×768. A face does not have to be present. `fake` is true when `fake_score` is strictly above `0.5`.
+
+```json
+{ "success": true, "code": 0, "message": "OK",
+  "data": { "fake_score": 0.999991, "fake": true, "threshold": 0.5 } }
+```
+
+`POST /api/liveness_deepfake` runs liveness first (same rule as `/api/liveness`), then deepfake. Outer `data.pass` is true only when liveness passes and `fake` is false. No face returns code `2` / `NO_FACE` and does not score deepfake. A deepfake inference failure returns code `-19`.
+
+```json
+{ "success": true, "code": 0, "message": "OK",
+  "data": {
+    "liveness": { "score": 0.999965, "result": "Real", "pass": true },
+    "deepfake": { "fake_score": 0.999991, "fake": true, "threshold": 0.5 },
+    "pass": false
+  } }
+```
+
 Common failures (`success: false`, `data: null`):
 
 | `message` | Meaning |
@@ -265,12 +299,12 @@ A local FacePlugin Face Liveness demo in the browser. The API must already be ru
 
 ```bat
 pip install -r requirements-demo.txt
-run_demo.bat
+python demo.py
 ```
 
 Open **http://127.0.0.1:9093**. Sample spoof images are in `assets/examples/samples/`.
 
-To change the ports, set them yourself instead of using `run_demo.bat` — CMD:
+To change the ports, set them before `python demo.py`:
 
 ```bat
 set DEMO_PORT=9093
@@ -298,22 +332,22 @@ Two ways to call the same engine. Full protocol: [https://doc.faceplugin.com](ht
 
 | Path | When to use |
 | ---- | ----------- |
-| **HTTP API** (`run.bat`) | Any language. Keep the API running and `POST` a base64 JPEG to it. |
+| **HTTP API** (`python app.py`) | Any language. Keep the API running and `POST` a base64 JPEG to it. |
 | **`sdk.py`** | Python on the **same** Windows machine as `lib\cpu\`. No HTTP hop. |
 
 **HTTP (any language)**
 
-1. Start the API with `run.bat` and activate it once.
+1. Start the API with `python app.py` and activate it once.
 2. `POST /api/liveness` with `{"image":"<base64-jpeg>"}`.
 3. Read `data.pass` for the verdict, and check `success` / `code` on every response.
 
 **Python in-process**
 
 1. Copy [`sdk.py`](sdk.py) and `lib\cpu\` into your project.
-2. Put `lib\cpu` on `PATH` (that is all `run.bat` does).
+2. Run `python app.py`. `sdk.py` puts `lib\cpu` on `PATH` before it loads the library.
 3. Call `get_machine_code` → `activate` → `init_sdk`, then `liveness`.
 
-The Gradio demo (`demo.py` / `run_demo.bat`) is a local test UI. You do not need it in production.
+The Gradio demo (`demo.py` / `python demo.py`) is a local test UI. You do not need it in production.
 
 ## About SDK
 
@@ -345,7 +379,7 @@ result = sdk.liveness(base64_image)   # JSON string
 
 `data` is `{ "score": <float>, "result": "Real" | "Spoof", "pass": <bool> }`. Every RGB engine in the runtime is run and the scores are combined into that one verdict. Images arrive as base64 JPEG (a `data:` prefix is accepted); anything else is converted and re-encoded, and over 8 MB is downscaled.
 
-HTTP endpoints: `/api/health`, `/api/machinecode`, `/api/licenseStatus`, `/api/backend`, `/api/activate`, `/api/liveness`, `/api/check_liveness`.
+HTTP endpoints: `/api/health`, `/api/machinecode`, `/api/licenseStatus`, `/api/backend`, `/api/activate`, `/api/liveness`, `/api/check_liveness`, `/api/deepfake`, `/api/check_deepfake`, `/api/liveness_deepfake`, `/api/check_liveness_deepfake`.
 
 ## Contact
 
